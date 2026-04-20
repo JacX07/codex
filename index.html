@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CODEX — Système Terre-Technologie</title>
+<script src="libs/vis-data.min.js"></script>
+<script src="libs/vis-network.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+--bg-deep:#060a10;--bg-panel:#0b1120;--bg-card:#111a2e;--bg-hover:#162040;
+--border:#1a2744;--border-glow:#2a4a7a;
+--text-primary:#d4dff0;--text-secondary:#7a8ba8;--text-dim:#3e5070;
+--phase1:#4a9eff;--phase1-glow:#4a9eff40;--phase1-bg:#0d1e35;
+--phase2:#ff6b4a;--phase2-glow:#ff6b4a40;--phase2-bg:#2a1510;
+--phase3:#22d68a;--phase3-glow:#22d68a40;--phase3-bg:#0a2a1a;
+--phase4:#b77aff;--phase4-glow:#b77aff40;--phase4-bg:#1a1030;
+--accent-cyan:#00e5ff;--accent-warn:#ffb84a;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg-deep);color:var(--text-primary);font-family:'Outfit',sans-serif}
+
+.app{display:flex;height:100vh;position:relative}
+
+/* Graph area */
+.graph-zone{flex:1;position:relative;overflow:hidden}
+#network{width:100%;height:100%;background:var(--bg-deep)}
+
+/* Scanline overlay */
+.graph-zone::after{
+content:'';position:absolute;inset:0;pointer-events:none;
+background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,229,255,0.008) 2px,rgba(0,229,255,0.008) 4px);
+z-index:1;
+}
+
+/* Grid dots background */
+.graph-zone::before{
+content:'';position:absolute;inset:0;pointer-events:none;
+background-image:radial-gradient(circle,rgba(74,158,255,0.06) 1px,transparent 1px);
+background-size:40px 40px;z-index:0;
+}
+
+/* Top bar */
+.topbar{
+position:absolute;top:0;left:0;right:0;z-index:10;
+display:flex;align-items:center;justify-content:space-between;
+padding:16px 24px;
+background:linear-gradient(180deg,rgba(6,10,16,0.95) 0%,rgba(6,10,16,0) 100%);
+}
+.topbar h1{
+font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:500;
+letter-spacing:3px;text-transform:uppercase;color:var(--accent-cyan);
+}
+.topbar h1 span{color:var(--text-dim);font-weight:300}
+.topbar-stats{display:flex;gap:20px;font-size:13px;font-family:'JetBrains Mono',monospace;color:var(--text-secondary)}
+.topbar-stats .stat-val{color:var(--accent-cyan)}
+
+/* Legend */
+.legend{
+position:absolute;bottom:20px;left:20px;z-index:10;
+display:flex;gap:16px;
+padding:10px 16px;border-radius:8px;
+background:rgba(11,17,32,0.9);border:1px solid var(--border);
+backdrop-filter:blur(8px);
+}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:13px;font-family:'JetBrains Mono',monospace;color:var(--text-secondary)}
+.legend-dot{width:10px;height:10px;border-radius:50%}
+
+/* Controls */
+.controls{
+position:absolute;bottom:20px;right:400px;z-index:10;
+display:flex;gap:8px;
+}
+.ctrl-btn{
+background:rgba(11,17,32,0.9);border:1px solid var(--border);
+color:var(--text-secondary);padding:9px 16px;border-radius:6px;
+font-family:'JetBrains Mono',monospace;font-size:13px;cursor:pointer;
+transition:all 0.2s;
+}
+.ctrl-btn:hover{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+
+/* Side Panel */
+.side-panel{
+width:400px;min-width:400px;height:100vh;overflow-y:auto;
+background:var(--bg-panel);border-left:1px solid var(--border);
+display:flex;flex-direction:column;
+scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+.side-panel::-webkit-scrollbar{width:4px}
+.side-panel::-webkit-scrollbar-track{background:transparent}
+.side-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.panel-header{
+padding:20px;border-bottom:1px solid var(--border);
+position:sticky;top:0;background:var(--bg-panel);z-index:2;
+}
+.panel-header .phase-tag{
+display:inline-block;padding:4px 12px;border-radius:4px;
+font-family:'JetBrains Mono',monospace;font-size:12px;
+letter-spacing:1.5px;text-transform:uppercase;font-weight:500;
+margin-bottom:10px;
+}
+.panel-header h2{font-size:22px;font-weight:600;line-height:1.3;margin-bottom:6px}
+.panel-header .module-id{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim)}
+
+.panel-body{padding:0 20px 24px;flex:1}
+
+.panel-section{
+margin-top:16px;padding:14px;border-radius:8px;
+background:var(--bg-card);border:1px solid var(--border);
+transition:border-color 0.3s;
+}
+.panel-section:hover{border-color:var(--border-glow)}
+.panel-section-title{
+font-family:'JetBrains Mono',monospace;font-size:12px;
+letter-spacing:1.5px;text-transform:uppercase;font-weight:500;
+margin-bottom:10px;display:flex;align-items:center;gap:6px;
+}
+.panel-section-title .icon{font-size:14px}
+.panel-section p,.panel-section ul{font-size:15px;line-height:1.75;color:var(--text-secondary)}
+.panel-section ul{padding-left:16px}
+.panel-section li{margin-bottom:4px}
+
+.section-learn .panel-section-title{color:var(--accent-cyan)}
+.section-concepts .panel-section-title{color:var(--phase1)}
+.section-bottleneck .panel-section-title{color:var(--accent-warn)}
+.section-feedback .panel-section-title{color:var(--phase3)}
+.section-deps .panel-section-title{color:var(--phase2)}
+
+/* Dependencies list */
+.dep-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dep-chip{
+padding:5px 12px;border-radius:4px;font-size:13px;
+font-family:'JetBrains Mono',monospace;cursor:pointer;
+border:1px solid var(--border);color:var(--text-secondary);
+background:var(--bg-deep);transition:all 0.2s;
+}
+.dep-chip:hover{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+
+/* Placeholder state */
+.panel-placeholder{
+flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+padding:40px;text-align:center;color:var(--text-dim);
+}
+.panel-placeholder .hex{
+width:64px;height:64px;margin-bottom:20px;
+border:1px solid var(--border);border-radius:12px;
+display:flex;align-items:center;justify-content:center;
+font-size:28px;color:var(--text-dim);
+animation:pulse 3s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:0.4;border-color:var(--border)}50%{opacity:1;border-color:var(--border-glow)}}
+.panel-placeholder h3{font-size:17px;font-weight:500;color:var(--text-secondary);margin-bottom:10px}
+.panel-placeholder p{font-size:14px;line-height:1.7}
+
+/* Highlight effect on node connections in panel */
+.conn-incoming,.conn-outgoing{margin-top:8px}
+.conn-label{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px}
+
+/* Search */
+.search-wrap{
+position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:10;
+}
+.search-wrap input{
+width:320px;padding:10px 16px 10px 36px;
+background:rgba(11,17,32,0.9);border:1px solid var(--border);border-radius:6px;
+color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:14px;
+outline:none;transition:border-color 0.2s;backdrop-filter:blur(8px);
+}
+.search-wrap input:focus{border-color:var(--accent-cyan)}
+.search-wrap::before{
+content:'⌕';position:absolute;left:10px;top:50%;transform:translateY(-50%);
+color:var(--text-dim);font-size:14px;pointer-events:none;
+}
+
+@media(max-width:900px){
+.app{flex-direction:column}
+.side-panel{width:100%;min-width:unset;height:40vh;border-left:none;border-top:1px solid var(--border)}
+.graph-zone{height:60vh}
+.controls{right:20px;bottom:80px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="graph-zone">
+<div class="topbar">
+<h1>CODEX <span>// Système Terre-Technologie</span></h1>
+<div class="topbar-stats">
+<div><span class="stat-val" id="node-count">0</span> modules</div>
+<div><span class="stat-val" id="edge-count">0</span> dépendances</div>
+<div><span class="stat-val" id="phase-label">—</span></div>
+</div>
+</div>
+<div class="search-wrap"><input type="text" id="search" placeholder="Rechercher un module..." autocomplete="off"></div>
+<div id="network"></div>
+<div class="legend">
+<div class="legend-item"><div class="legend-dot" style="background:var(--phase1)"></div>Fondations</div>
+<div class="legend-item"><div class="legend-dot" style="background:var(--phase2)"></div>Matériel</div>
+<div class="legend-item"><div class="legend-dot" style="background:var(--phase3)"></div>Ingénierie</div>
+<div class="legend-item"><div class="legend-dot" style="background:var(--phase4)"></div>Logiciel & IA</div>
+</div>
+<div class="controls">
+<button class="ctrl-btn" onclick="resetView()">⟳ Reset</button>
+<button class="ctrl-btn" onclick="togglePhysics()">⚡ Physique</button>
+</div>
+</div>
+<div class="side-panel" id="panel">
+<div class="panel-placeholder" id="placeholder">
+<div class="hex">◈</div>
+<h3>Sélectionnez un module</h3>
+<p>Cliquez sur un nœud du graphe pour explorer ses dépendances, goulots d'étranglement et boucles de rétroaction.</p>
+</div>
+<div id="panel-content" style="display:none">
+<div class="panel-header" id="panel-header"></div>
+<div class="panel-body" id="panel-body"></div>
+</div>
+</div>
+</div>
+
+<script>
+// =========================================================
+// DATA — Nodes extracted from the Codex
+// =========================================================
+const PHASES = {
+  1: {name:'Fondations', color:'#4a9eff', bg:'#0d1e35', glow:'rgba(74,158,255,0.25)'},
+  2: {name:'Infrastructure & Matériel', color:'#ff6b4a', bg:'#2a1510', glow:'rgba(255,107,74,0.25)'},
+  3: {name:'Ingénierie Appliquée', color:'#22d68a', bg:'#0a2a1a', glow:'rgba(34,214,138,0.25)'},
+  4: {name:'Logiciel & Cognitive', color:'#b77aff', bg:'#1a1030', glow:'rgba(183,122,255,0.25)'},
+};
+
+const modules = [
+  // Phase 1 — Fondations
+  {
+    id:'1.1', label:'Thermodynamique', phase:1,
+    learn:"Pourquoi toute machine a un rendement limité. Pourquoi les data centers chauffent. Pourquoi le refroidissement est le problème non résolu de notre époque.",
+    concepts:["Trois lois de la thermodynamique","Cycle de Carnot et rendement maximal : η = 1 - T_froid/T_chaud","Entropie comme mesure d'information manquante","Énergie libre de Gibbs : critère de spontanéité des réactions"],
+    bottleneck:"Le second principe est le goulot ultime. Aucune ingénierie ne peut le contourner. Chaque watt dissipé en chaleur dans un GPU est de l'entropie produite.",
+    feedback:"Les simulations thermodynamiques par IA optimisent les cycles de refroidissement des data centers. Google DeepMind a réduit la consommation de refroidissement de ~40% par apprentissage par renforcement.",
+    deps:['1.5']
+  },
+  {
+    id:'1.2', label:'Mécanique quantique', phase:1,
+    learn:"Pourquoi les transistors fonctionnent. Pourquoi la miniaturisation a des limites. Comment la dualité onde-particule rend possible toute l'électronique.",
+    concepts:["Quantification de l'énergie, dualité onde-corpuscule, incertitude de Heisenberg","Théorie des bandes : conducteurs, isolants, semi-conducteurs","Dopage P-N : le cœur de chaque transistor","Effet tunnel : limite physique de la miniaturisation (<5 nm)","Intrication et superposition : calcul quantique"],
+    bottleneck:"L'effet tunnel fixe une limite dure à la miniaturisation. En dessous de ~3 nm, les courants de fuite deviennent ingérables. GAA-FET et CFET repoussent la limite mais ne l'éliminent pas.",
+    feedback:"Les ordinateurs quantiques pourraient simuler des molécules pour découvrir de nouveaux matériaux semi-conducteurs — utilisant les lois quantiques pour dépasser les limites que ces mêmes lois imposent.",
+    deps:['1.5']
+  },
+  {
+    id:'1.3', label:'Électromagnétisme', phase:1,
+    learn:"Comment l'information voyage. Pourquoi les antennes ont certaines formes. Comment un câble sous-marin transporte 99% du trafic Internet intercontinental.",
+    concepts:["Équations de Maxwell : unification électricité, magnétisme, lumière","Spectre EM : Wi-Fi (2,4 GHz), 5G (mmWave), EUV (13,5 nm)","Fibre optique : réflexion totale interne à ~200 000 km/s","Effet photoélectrique : pourquoi la lumière grave le silicium"],
+    bottleneck:"La bande passante du spectre EM est finie. Les fréquences sont une ressource naturelle rare. La congestion spectrale croît avec l'IoT.",
+    feedback:"Les télécommunications rapides (fibre) permettent le cloud distribué, qui entraîne l'IA, qui optimise les réseaux (routage, beamforming 5G).",
+    deps:['1.5']
+  },
+  {
+    id:'1.4', label:"Théorie de l'information", phase:1,
+    learn:"Pourquoi un bit est la brique élémentaire de la civilisation numérique. Comment la compression, le chiffrement et la correction d'erreurs découlent d'un seul théorème.",
+    concepts:["Entropie de Shannon : H = -Σ p(x) log₂ p(x)","Principe de Landauer : effacer 1 bit coûte ≥ kT·ln2 joules","Théorème du codage de canal (Shannon, 1948)","Complexité de Kolmogorov : fondement philosophique du ML","Théorie algorithmique de l'information (Solomonoff, Chaitin)"],
+    bottleneck:"Le principe de Landauer impose un coût énergétique minimal par opération logique irréversible. L'informatique conventionnelle atteindra un mur thermodynamique.",
+    feedback:"Les codes correcteurs d'erreurs (théorie de l'info) sont essentiels pour les ordinateurs quantiques, dont les qubits sont extrêmement sensibles au bruit.",
+    deps:['1.5']
+  },
+  {
+    id:'1.5', label:'Mathématiques', phase:1,
+    learn:"Les branches des mathématiques qui sous-tendent directement la technologie moderne.",
+    concepts:["Algèbre linéaire : chaque réseau de neurones est une cascade de multiplications matricielles","Calcul différentiel : la rétropropagation est la règle de chaîne","Probabilités : le ML est de l'inférence statistique à grande échelle","Théorie des graphes : Internet, réseaux sociaux, molécules","Topologie : les données vivent sur des variétés en haute dimension"],
+    bottleneck:"Les mathématiques n'ont pas de goulot d'étranglement physique — mais la compréhension humaine des structures abstraites en haute dimension reste un facteur limitant pour la recherche en IA.",
+    feedback:"Les mathématiques sont la fondation de toutes les couches supérieures. Elles sont le langage dans lequel les lois physiques, les algorithmes et les architectures sont exprimés.",
+    deps:[]
+  },
+
+  // Phase 2 — Infrastructure & Matériel
+  {
+    id:'2.1', label:'Extraction minière', phase:2,
+    learn:"Comment les ressources sont arrachées à la croûte terrestre et distribuées. Pourquoi la géopolitique des matériaux est aussi importante que celle du pétrole.",
+    concepts:["Silicium : purification 99,9999999% (procédé Czochralski, 26h par lingot)","Cuivre : teneurs en chute (4% → 0,6%), volumes d'extraction exponentiels","Lithium : triangle du lithium, extraction par saumure (~18 mois)","Cobalt : 70% de la production en RDC","Terres rares : Chine contrôle ~60% extraction, ~90% raffinage","Néon ultra-pur : 50% venait d'Ukraine (pré-2022)"],
+    bottleneck:"Concentration géographique extrême. Cobalt (RDC), terres rares (Chine), néon (Ukraine). Un conflit ou une politique d'exportation peut paralyser des industries entières.",
+    feedback:"L'IA accélère l'exploration minière (images satellites, modèles géologiques prédictifs). La robotique réduit les coûts et les risques humains dans les mines.",
+    deps:['3.2','3.4']
+  },
+  {
+    id:'2.2', label:'Semi-conducteurs', phase:2,
+    learn:"Comment un grain de sable devient un processeur capable de 100 milliards d'opérations/s. L'industrie la plus complexe jamais créée par l'humanité.",
+    concepts:["Conception (ARM, NVIDIA) → EDA (Cadence, Synopsys)","Fabrication (TSMC ~56% du marché) : fab = $20-30 Mds, 3-5 ans","~1000 étapes de fabrication, ~3 mois par wafer 300mm","Salle blanche classe 1 : <1 particule >0,5μm par ft³","Packaging avancé : 2.5D, 3D, CoWoS — aussi critique que la gravure"],
+    bottleneck:"TSMC fabrique la majorité des puces avancées mondiales. Ses fabs à Taïwan, zone sismique, à 130 km de la Chine. Un arrêt paralyserait l'automobile, smartphones, data centers et défense simultanément.",
+    feedback:"Les puces avancées font tourner les outils EDA qui conçoivent la prochaine génération. L'IA optimise le placement-routage et la vérification.",
+    deps:['2.1','2.4','2.3','1.2']
+  },
+  {
+    id:'2.3', label:'Ingénierie des matériaux', phase:2,
+    learn:"Comment on crée des matériaux qui n'existent pas dans la nature — le levier le plus puissant de l'ingénierie.",
+    concepts:["Superalliages monocristallins (Inconel, CMSX-4) : résistent >1100°C","Composites CFRP : 5x plus résistant que l'acier pour 1/5 du poids","Céramiques techniques : SiC remplace Si dans l'électronique de puissance","Polymères fonctionnels : photoresists, membranes Nafion","Matériaux 2D : graphène, MoS₂ — propriétés extraordinaires, fabrication en suspens"],
+    bottleneck:"Le temps de qualification. Un nouveau matériau aérospatial nécessite 10-15 ans de tests et certification avant utilisation en vol.",
+    feedback:"L'IA générative (GNoME de DeepMind) a prédit ~2,2 millions de nouveaux cristaux stables — plus que toutes les découvertes humaines combinées.",
+    deps:['1.2','3.4']
+  },
+  {
+    id:'2.4', label:'Photolithographie', phase:2,
+    learn:"Comment on imprime des motifs de 3 nm — 10 000x plus petits qu'un globule rouge. Probablement l'objet le plus complexe jamais construit.",
+    concepts:["Machine EUV d'ASML : ~$380M, ~180 tonnes, ~100 000 composants","Laser CO₂ 25kW pulse 50 000x/s sur gouttelettes d'étain (25μm, 70 m/s)","Plasma à ~500 000°C émet lumière EUV (13,5 nm)","Miroirs multicouches Mo/Si (40 couches de ~7nm, rugosité <0,05nm)","Efficacité du chemin optique : ~2% seulement"],
+    bottleneck:"Chaîne de monopoles en série : ASML (machines), Zeiss (miroirs), Trumpf (laser). Si une seule s'arrête, la loi de Moore s'arrête.",
+    feedback:"Chaque génération de puces (rendue possible par EUV) alimente l'IA qui optimise la prochaine génération de machines EUV. ASML simule les plasmas et l'optique à grande échelle.",
+    deps:['1.3','1.2','3.3']
+  },
+
+  // Phase 3 — Ingénierie Appliquée
+  {
+    id:'3.1', label:'Aérospatiale', phase:3,
+    learn:"Comment un objet de 300 tonnes défie la gravité, et comment des satellites rendent possible la navigation GPS à 10 cm près.",
+    concepts:["Aérodynamique : Navier-Stokes, CFD, couche limite laminaire-turbulente","Propulsion : turbofans (dilution >10:1), CMC à 1300°C, Raptor full-flow","Structures : fatigue, tolérance aux dommages, inspections non destructives","Systèmes spatiaux : LEO/MEO/GEO, Starlink (~6000 satellites)"],
+    bottleneck:"La certification. Un nouveau moteur : ~5 ans et ~$1-2 Mds. Un nouvel avion : 7-10 ans. L'inertie protège les vies mais ralentit l'innovation.",
+    feedback:"Les fusées mettent en orbite les satellites qui connectent les data centers mondiaux. Sans lanceurs, pas de GPS, pas de Starlink, pas de prévisions météo.",
+    deps:['2.3','3.3','3.2','2.2']
+  },
+  {
+    id:'3.2', label:'Énergie', phase:3,
+    learn:"Pourquoi l'énergie est la variable cachée derrière chaque autre technologie. Comment les sources se comparent.",
+    concepts:["Nucléaire fission : 1 kg U-235 = ~24 000 MWh, rendement ~33% (Carnot)","Solaire PV : rendement ~26% (Shockley-Queisser ~33%), coût -99% depuis 1976","Éolien offshore : rotors >230m, aimants NdFeB critiques","Fusion : ITER ~2035, NIF a atteint l'ignition (déc. 2022)","Batteries : Li-ion 250-300 Wh/kg, solid-state promesse >400 Wh/kg"],
+    bottleneck:"L'intermittence des renouvelables exige un stockage massif inexistant à l'échelle. Le réseau fonctionne à 50/60 Hz ±0,5 Hz — l'intégration intermittente menace cette stabilité.",
+    feedback:"L'IA optimise les smart grids et accélère la recherche batteries. Mais l'IA est elle-même un consommateur massif d'énergie — tension fondamentale.",
+    deps:['2.1','3.4','1.1']
+  },
+  {
+    id:'3.3', label:'Mécatronique', phase:3,
+    learn:"Comment les systèmes physiques sont contrôlés par des logiciels en temps réel. De la CNC au robot chirurgical.",
+    concepts:["Théorie du contrôle : PID, LQR, MPC — un drone corrige 400+x/s","Capteurs MEMS : accéléromètres ~$0,50 (fabrication salle blanche)","Actionneurs piézoélectriques : nanopositionnement pour la lithographie","Systèmes temps réel : ABS <5ms, contrôleur de vol <10ms","PLC : cerveau de l'automatisation (Siemens, Rockwell)"],
+    bottleneck:"La certification du logiciel embarqué (DO-178C aviation, ISO 26262 automobile) est souvent plus longue et coûteuse que le développement matériel.",
+    feedback:"La mécatronique produit les machines de précision qui fabriquent les semi-conducteurs, qui produisent les puces qui contrôlent les machines. Boucle de précision auto-améliorante.",
+    deps:['2.2','2.3','1.5']
+  },
+  {
+    id:'3.4', label:'Industrie lourde', phase:3,
+    learn:"Pourquoi les industries « ennuyeuses » (acier, ciment, chimie) sont les fondations irremplaçables de toute technologie de pointe.",
+    concepts:["Sidérurgie : ~1,9 Mds tonnes/an, ~7% des émissions CO₂","Chimie : Haber-Bosch nourrit ~50% de l'humanité, consomme ~1% énergie mondiale","Cimenterie : ~4,4 Mds tonnes/an, ~8% des émissions CO₂","Industrie du verre : fibres optiques (Corning, <1 ppb métaux), Gorilla Glass"],
+    bottleneck:"Décarbonation = défi n°1. Températures >1000°C difficiles à électrifier. L'hydrogène vert n'est pas encore économique à grande échelle.",
+    feedback:"L'acier et le ciment construisent les centrales et usines qui produisent l'énergie pour fabriquer plus d'acier et de ciment. Auto-nécessaire, impossible à court-circuiter par le numérique.",
+    deps:['3.2','2.1']
+  },
+
+  // Phase 4 — Logiciel & Cognitive
+  {
+    id:'4.1', label:'Architecture ordinateurs', phase:4,
+    learn:"Comment des milliards de transistors s'organisent pour exécuter des instructions, et pourquoi la mémoire est le vrai goulot d'étranglement.",
+    concepts:["MOSFET → portes logiques → processeur","Von Neumann bottleneck : CPU attend mémoire ~200 cycles/accès DRAM","Caches : L1 ~1ns, L2 ~4ns, L3 ~12ns, DRAM ~100ns","GPU : NVIDIA A100 = 6 912 cœurs CUDA (coïncidence architecturale pour le DL)","Memory wall : HBM3E empile DRAM via TSV, ~1,2 TB/s","Accélérateurs : TPU, NPU, FPGA — spécialisation post-Moore"],
+    bottleneck:"Memory wall + power wall. Un H100 = ~700W. Un rack 8×H100 = >5kW. Un data center IA = une ville de 100 000 habitants.",
+    feedback:"Les outils EDA alimentés par l'IA conçoivent des processeurs plus efficaces pour l'IA. Google a utilisé l'IA pour placer les composants sur les puces TPU.",
+    deps:['2.2','2.4','1.4']
+  },
+  {
+    id:'4.2', label:"Systèmes d'exploitation", phase:4,
+    learn:"Comment le logiciel transforme du silicium en machine universelle. Pourquoi Linux domine : >90% serveurs, 85% smartphones, 100% du Top500.",
+    concepts:["Noyau : gestion mémoire, ordonnancement (CFS), pilotes, FS — ~30M lignes","Virtualisation : métal → hyperviseur → VM → conteneur → app (Kubernetes)","Compilateurs : LLVM, GCC — optimisations = 2-10x performance","Sécurité : AES, RSA, TLS, cryptographie post-quantique (Kyber, Dilithium)"],
+    bottleneck:"La dette technique. Systèmes critiques (banques, hôpitaux) sur logiciels de 30-40 ans (COBOL). Réécriture risquée, maintenance coûteuse, compétences rares.",
+    feedback:"Les OS gèrent les machines qui entraînent l'IA. L'IA détecte des bugs (fuzzing), optimise les compilateurs, et génère du code système.",
+    deps:['4.1','1.4']
+  },
+  {
+    id:'4.3', label:'Réseaux mondiaux', phase:4,
+    learn:"Comment un octet voyage de Tokyo à Paris en 100ms. Pourquoi Internet est le système le plus résilient et le plus fragile jamais construit.",
+    concepts:["~550 câbles sous-marins, ~1,4M km — 99% du trafic intercontinental","Data centers hyperscalers : ~100 MW, ~$1 Md, refroidissement immersif","CDN (Cloudflare, Akamai) : Netflix = ~15% du trafic Internet","TCP/IP : modèle en couches, TCP vs UDP","BGP : ~75 000 AS, un bug peut rediriger un pays","DNS : 13 serveurs racine logiques (milliers d'instances Anycast)"],
+    bottleneck:"Les câbles sous-marins passent par des points de concentration (détroits, atterrages). Les ancres de navires causent ~2/3 des coupures.",
+    feedback:"Les réseaux permettent le cloud, qui entraîne l'IA, qui optimise les réseaux. Les LLMs sont des produits directs de cette boucle.",
+    deps:['1.3','2.2','3.2','3.4']
+  },
+  {
+    id:'4.4', label:'Intelligence artificielle', phase:4,
+    learn:"Comment des statistiques à grande échelle sur des matrices produisent des systèmes qui semblent « comprendre ». Pourquoi les LLMs sont plus simples et plus mystérieux qu'on ne le pense.",
+    concepts:["ML classique (1950-2010) : SVM, arbres, bayésien","Deep learning (2012-2020) : AlexNet, ResNet, GANs","Transformers (2017+) : attention, GPT, BERT, scaling laws","Scaling laws (Kaplan 2020, Chinchilla 2022) : lois de puissance prévisibles","IA incarnée : RT-2, Figure, modèles fondationnels robotique","Attention : O(n²), FlashAttention, Mixture of Experts"],
+    bottleneck:"Trilemme : calcul (TSMC/CoWoS), données (finies en haute qualité), énergie (croissance exponentielle). Chaque axe est un goulot.",
+    feedback:"L'IA accélère les matériaux (2.3), les chaînes d'approvisionnement (2.1), la conception de puces (2.2), l'énergie (3.2), et améliore sa propre architecture (NAS).",
+    deps:['4.1','3.2','4.3','1.5']
+  },
+  {
+    id:'4.5', label:'Robotique', phase:4,
+    learn:"Comment l'intelligence numérique prend corps. La robotique est le test ultime de notre compréhension des systèmes.",
+    concepts:["Manipulation : grippers adaptatifs, Moravec's paradox","Locomotion : bipède (Atlas), quadrupède (Spot), drones","Perception : YOLO, SAM, fusion LiDAR+caméra+IMU, SLAM","Autonomie : planification, modèles du monde, RL, modèles fondationnels (RT-2, Octo)"],
+    bottleneck:"Densité énergétique des batteries : humanoïde = ~1-2h d'autonomie. Le « sim-to-real gap » : les politiques simulées se transfèrent mal au réel.",
+    feedback:"Les robots autonomes (mines, entrepôts, usines) extraient et assemblent les composants pour construire plus de robots. Amazon : >750 000 robots. Tesla Optimus vise l'auto-production.",
+    deps:['3.3','4.4','2.3','3.2']
+  },
+];
+
+// =========================================================
+// Build vis.js data
+// =========================================================
+const nodeData = modules.map(m => {
+  const p = PHASES[m.phase];
+  return {
+    id: m.id,
+    label: m.label,
+    group: m.phase,
+    font: {color:'#d4dff0', face:'Outfit', size:15, bold:{face:'Outfit',size:15}},
+    color: {
+      background: p.bg,
+      border: p.color,
+      highlight: {background: p.color+'30', border: p.color},
+      hover: {background: p.color+'20', border: p.color},
+    },
+    borderWidth: 1.5,
+    borderWidthSelected: 2.5,
+    shape: 'box',
+    margin: {top:10,bottom:10,left:14,right:14},
+    shadow: {enabled:true, color:p.glow, size:12, x:0, y:0},
+    chosen: true,
+  };
+});
+
+const edgeData = [];
+modules.forEach(m => {
+  m.deps.forEach(depId => {
+    edgeData.push({
+      from: depId,
+      to: m.id,
+      arrows: {to:{enabled:true,scaleFactor:0.6,type:'arrow'}},
+      color: {color:'#1a2744', highlight:'#4a9eff80', hover:'#4a9eff50', opacity:0.7},
+      width: 1,
+      smooth: {type:'curvedCW', roundness:0.15},
+      chosen: true,
+    });
+  });
+});
+
+// =========================================================
+// Network init
+// =========================================================
+const container = document.getElementById('network');
+const data = {nodes: new vis.DataSet(nodeData), edges: new vis.DataSet(edgeData)};
+
+const options = {
+  physics: {
+    enabled: true,
+    solver: 'forceAtlas2Based',
+    forceAtlas2Based: {
+      gravitationalConstant: -120,
+      centralGravity: 0.008,
+      springLength: 180,
+      springConstant: 0.04,
+      damping: 0.5,
+      avoidOverlap: 0.8,
+    },
+    stabilization: {iterations:300, fit:true},
+    maxVelocity: 30,
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 100,
+    zoomView: true,
+    dragView: true,
+    navigationButtons: false,
+    keyboard: {enabled:true},
+  },
+  layout: {improvedLayout: true},
+  edges: {
+    smooth: {type:'curvedCW', roundness:0.12},
+    selectionWidth: 2,
+    hoverWidth: 1.5,
+  },
+  nodes: {
+    shape:'box',
+    borderWidth:1.5,
+    font:{face:'Outfit',size:15,color:'#d4dff0'},
+  },
+};
+
+const network = new vis.Network(container, data, options);
+
+document.getElementById('node-count').textContent = modules.length;
+document.getElementById('edge-count').textContent = edgeData.length;
+
+// =========================================================
+// Interaction — Click highlighting + Panel
+// =========================================================
+let physicsOn = true;
+
+network.on('click', function(params) {
+  if (params.nodes.length === 0) {
+    resetHighlight();
+    showPlaceholder();
+    return;
+  }
+  const nodeId = params.nodes[0];
+  highlightNode(nodeId);
+  showPanel(nodeId);
+});
+
+network.on('hoverNode', function(){container.style.cursor='pointer'});
+network.on('blurNode', function(){container.style.cursor='default'});
+
+function highlightNode(nodeId) {
+  const mod = modules.find(m=>m.id===nodeId);
+  if(!mod) return;
+
+  const connected = new Set([nodeId]);
+  // parents (what it depends on)
+  mod.deps.forEach(d => connected.add(d));
+  // children (what depends on it)
+  modules.forEach(m => {if(m.deps.includes(nodeId)) connected.add(m.id)});
+
+  // Update nodes
+  const updates = modules.map(m => {
+    if(connected.has(m.id)){
+      const p = PHASES[m.phase];
+      return {id:m.id, opacity:1, font:{color:'#d4dff0',face:'Outfit',size:15}, color:{background:m.id===nodeId?p.color+'40':p.bg,border:p.color},borderWidth:m.id===nodeId?2.5:1.5, shadow:{enabled:true,color:p.glow,size:m.id===nodeId?20:12,x:0,y:0}};
+    } else {
+      return {id:m.id, opacity:0.12, font:{color:'#3e507040',face:'Outfit',size:15}, color:{background:'#0a0e18',border:'#151e30'},borderWidth:0.5, shadow:{enabled:false}};
+    }
+  });
+  data.nodes.update(updates);
+
+  // Update edges
+  const edgeUpdates = edgeData.map((e,i) => {
+    const eid = data.edges.get()[i]?.id;
+    if(!eid) return null;
+    const isConn = connected.has(e.from) && connected.has(e.to);
+    const isDirectConn = (e.from===nodeId || e.to===nodeId);
+    if(isDirectConn) {
+      const targetPhase = modules.find(m=>m.id===nodeId)?.phase||1;
+      return {id:eid, color:{color:PHASES[targetPhase].color+'90',highlight:PHASES[targetPhase].color}, width:2, shadow:{enabled:true,color:PHASES[targetPhase].glow,size:6}};
+    } else if(isConn) {
+      return {id:eid, color:{color:'#1a274460'}, width:0.8, shadow:{enabled:false}};
+    } else {
+      return {id:eid, color:{color:'#1a274418'}, width:0.3, shadow:{enabled:false}};
+    }
+  }).filter(Boolean);
+  data.edges.update(edgeUpdates);
+
+  document.getElementById('phase-label').textContent = PHASES[mod.phase].name;
+}
+
+function resetHighlight(){
+  const nodeUpdates = modules.map(m=>{
+    const p=PHASES[m.phase];
+    return {id:m.id,opacity:1,font:{color:'#d4dff0',face:'Outfit',size:15},color:{background:p.bg,border:p.color,highlight:{background:p.color+'30',border:p.color},hover:{background:p.color+'20',border:p.color}},borderWidth:1.5,shadow:{enabled:true,color:p.glow,size:12,x:0,y:0}};
+  });
+  data.nodes.update(nodeUpdates);
+
+  const allEdges = data.edges.get();
+  const edgeUpdates = allEdges.map(e=>({id:e.id,color:{color:'#1a2744',highlight:'#4a9eff80',hover:'#4a9eff50',opacity:0.7},width:1,shadow:{enabled:false}}));
+  data.edges.update(edgeUpdates);
+
+  document.getElementById('phase-label').textContent = '—';
+}
+
+// =========================================================
+// Panel rendering
+// =========================================================
+function showPlaceholder(){
+  document.getElementById('placeholder').style.display='flex';
+  document.getElementById('panel-content').style.display='none';
+}
+function showPanel(nodeId){
+  const mod = modules.find(m=>m.id===nodeId);
+  if(!mod) return;
+  const p = PHASES[mod.phase];
+
+  document.getElementById('placeholder').style.display='none';
+  document.getElementById('panel-content').style.display='block';
+
+  // parents & children
+  const parents = mod.deps.map(d=>modules.find(m=>m.id===d)).filter(Boolean);
+  const children = modules.filter(m=>m.deps.includes(nodeId));
+
+  const header = document.getElementById('panel-header');
+  header.innerHTML = `
+    <div class="phase-tag" style="background:${p.bg};color:${p.color};border:1px solid ${p.color}40">Phase ${mod.phase} — ${p.name}</div>
+    <h2>${mod.label}</h2>
+    <div class="module-id">Module ${mod.id}</div>
+  `;
+
+  const body = document.getElementById('panel-body');
+  body.innerHTML = `
+    <div class="panel-section section-learn">
+      <div class="panel-section-title"><span class="icon">◆</span> Ce que vous apprendrez</div>
+      <p>${mod.learn}</p>
+    </div>
+
+    <div class="panel-section section-concepts">
+      <div class="panel-section-title"><span class="icon">◇</span> Concepts clés</div>
+      <ul>${mod.concepts.map(c=>`<li>${c}</li>`).join('')}</ul>
+    </div>
+
+    <div class="panel-section section-deps">
+      <div class="panel-section-title"><span class="icon">⬡</span> Dépend de</div>
+      ${parents.length ? `<div class="dep-list">${parents.map(pp=>`<div class="dep-chip" onclick="navigateTo('${pp.id}')" style="border-color:${PHASES[pp.phase].color}40;color:${PHASES[pp.phase].color}">${pp.id} ${pp.label}</div>`).join('')}</div>` : '<p>Aucune dépendance (fondation pure)</p>'}
+    </div>
+
+    ${children.length ? `
+    <div class="panel-section section-deps">
+      <div class="panel-section-title"><span class="icon">⬡</span> Requis par</div>
+      <div class="dep-list">${children.map(ch=>`<div class="dep-chip" onclick="navigateTo('${ch.id}')" style="border-color:${PHASES[ch.phase].color}40;color:${PHASES[ch.phase].color}">${ch.id} ${ch.label}</div>`).join('')}</div>
+    </div>` : ''}
+
+    <div class="panel-section section-bottleneck">
+      <div class="panel-section-title"><span class="icon">⚠</span> Goulot d'étranglement</div>
+      <p>${mod.bottleneck}</p>
+    </div>
+
+    <div class="panel-section section-feedback">
+      <div class="panel-section-title"><span class="icon">↻</span> Boucle de rétroaction</div>
+      <p>${mod.feedback}</p>
+    </div>
+  `;
+}
+
+function navigateTo(nodeId){
+  network.selectNodes([nodeId]);
+  network.focus(nodeId,{scale:1.2,animation:{duration:600,easingFunction:'easeInOutQuad'}});
+  highlightNode(nodeId);
+  showPanel(nodeId);
+}
+
+// =========================================================
+// Controls
+// =========================================================
+function resetView(){
+  resetHighlight();
+  showPlaceholder();
+  network.fit({animation:{duration:500,easingFunction:'easeInOutQuad'}});
+  document.getElementById('search').value='';
+}
+
+function togglePhysics(){
+  physicsOn=!physicsOn;
+  network.setOptions({physics:{enabled:physicsOn}});
+}
+
+// Search
+document.getElementById('search').addEventListener('input', function(e){
+  const q = e.target.value.toLowerCase().trim();
+  if(!q){resetHighlight();return;}
+  const match = modules.find(m=>m.label.toLowerCase().includes(q)||m.id.includes(q));
+  if(match){
+    navigateTo(match.id);
+  }
+});
+
+// Initial fit
+network.once('stabilizationIterationsDone', function(){
+  network.fit({animation:false});
+});
+</script>
+</body>
+</html>
